@@ -1,0 +1,10 @@
+{
+  "name": "Shithead Kartenspiel",
+  "short_name": "Shithead",
+  "description": "Multiplayer Shithead Kartenspiel",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#064228",
+  "theme_color": "#064228",
+  "icons": []
+}

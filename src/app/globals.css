@@ -1,0 +1,334 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --card-width: 60px;
+  --card-height: 84px;
+}
+
+@media (min-width: 400px) {
+  :root {
+    --card-width: 68px;
+    --card-height: 95px;
+  }
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+html, body {
+  overscroll-behavior: none;
+  overflow: hidden;
+  height: 100%;
+  height: 100dvh;
+}
+
+body {
+  background: #064228;
+  color: white;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.card {
+  width: var(--card-width);
+  height: var(--card-height);
+  border-radius: 6px;
+  position: relative;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.card-front {
+  background: white;
+  border: 1.5px solid #ddd;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+}
+
+.card-back {
+  background: linear-gradient(135deg, #1a3a5c 0%, #2d5a8e 50%, #1a3a5c 100%);
+  border: 2px solid #0f2440;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-back::after {
+  content: '✦';
+  font-size: 24px;
+  color: rgba(255,255,255,0.15);
+}
+
+.card.selected {
+  transform: translateY(-12px);
+  box-shadow: 0 8px 20px rgba(212, 175, 55, 0.5);
+  border-color: #d4af37;
+}
+
+.card.playable {
+  border-color: rgba(212, 175, 55, 0.4);
+}
+
+.card.playable:active {
+  transform: scale(0.95);
+}
+
+.card-rank {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.card-suit {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.card-mini {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.card-mini-bottom {
+  position: absolute;
+  bottom: 3px;
+  right: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  transform: rotate(180deg);
+}
+
+.suit-red { color: #dc2626; }
+.suit-black { color: #1a1a1a; }
+
+.hand-container {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  padding: 0 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.hand-container::-webkit-scrollbar {
+  display: none;
+}
+
+.table-cards {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+
+.table-card-stack {
+  position: relative;
+  width: var(--card-width);
+  height: var(--card-height);
+}
+
+.table-card-stack .card-back {
+  position: absolute;
+  inset: 0;
+}
+
+.table-card-stack .card-front {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.discard-pile {
+  position: relative;
+  width: var(--card-width);
+  height: var(--card-height);
+}
+
+.discard-pile .card {
+  position: absolute;
+}
+
+.draw-pile {
+  position: relative;
+  width: var(--card-width);
+  height: var(--card-height);
+}
+
+.draw-pile-count {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.5);
+  z-index: 2;
+}
+
+.burn-effect {
+  animation: pileBurn 0.5s ease-out forwards;
+}
+
+.opponent-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(0,0,0,0.25);
+  backdrop-filter: blur(4px);
+  font-size: 13px;
+  transition: all 0.2s ease;
+}
+
+.opponent-bar.active {
+  background: rgba(212, 175, 55, 0.2);
+  box-shadow: 0 0 12px rgba(212, 175, 55, 0.3);
+}
+
+.opponent-bar.finished {
+  opacity: 0.5;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #d4af37, #f0d060);
+  color: #1a1a1a;
+  font-weight: 700;
+  padding: 12px 32px;
+  border-radius: 12px;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 4px 15px rgba(212, 175, 55, 0.3);
+}
+
+.btn-primary:active {
+  transform: scale(0.97);
+}
+
+.btn-primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: rgba(255,255,255,0.1);
+  color: white;
+  font-weight: 600;
+  padding: 10px 24px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.2);
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-secondary:active {
+  background: rgba(255,255,255,0.2);
+}
+
+.btn-danger {
+  background: rgba(220, 38, 38, 0.8);
+  color: white;
+  font-weight: 600;
+  padding: 10px 24px;
+  border-radius: 10px;
+  border: 1px solid rgba(220, 38, 38, 0.5);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.game-input {
+  background: rgba(0,0,0,0.3);
+  border: 2px solid rgba(255,255,255,0.15);
+  border-radius: 12px;
+  padding: 14px 18px;
+  color: white;
+  font-size: 16px;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.2s;
+  text-align: center;
+  letter-spacing: 2px;
+}
+
+.game-input:focus {
+  border-color: #d4af37;
+}
+
+.game-input::placeholder {
+  color: rgba(255,255,255,0.3);
+  letter-spacing: normal;
+}
+
+.status-bar {
+  background: rgba(0,0,0,0.4);
+  backdrop-filter: blur(8px);
+  padding: 8px 16px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.9);
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+
+.action-toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(0,0,0,0.85);
+  backdrop-filter: blur(12px);
+  padding: 16px 28px;
+  border-radius: 16px;
+  font-size: 18px;
+  font-weight: 700;
+  z-index: 50;
+  animation: fadeIn 0.2s ease, fadeOut 0.3s ease 1.2s forwards;
+  pointer-events: none;
+}
+
+@keyframes fadeOut {
+  to { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+}
+
+.pile-pickup-btn {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(220, 38, 38, 0.7);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  z-index: 10;
+  cursor: pointer;
+  border: 2px solid rgba(220, 38, 38, 0.9);
+}
