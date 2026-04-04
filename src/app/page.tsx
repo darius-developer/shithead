@@ -41,6 +41,23 @@ export default function Home() {
     s.on('connect', () => {
       console.log('[SH] connected', s.id)
       setConnected(true)
+
+      // Auto-rejoin if we were in a game
+      const savedCode = localStorage.getItem('sh-code')
+      const savedPid = localStorage.getItem('sh-pid')
+      if (savedCode && savedPid) {
+        console.log('[SH] auto-rejoin', savedCode, savedPid)
+        s.emit('rejoin-game', { code: savedCode, savedPlayerId: savedPid }, (res: any) => {
+          console.log('[SH] rejoin result', res)
+          if (res.success) {
+            setPlayerId(savedPid)
+          } else {
+            // Game no longer exists, clean up
+            localStorage.removeItem('sh-code')
+            localStorage.removeItem('sh-pid')
+          }
+        })
+      }
     })
 
     s.on('disconnect', () => {
