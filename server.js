@@ -111,16 +111,21 @@ function getClientState(game, playerId) {
       ready: p.ready,
       finished: p.finished,
       finishOrder: p.finishOrder,
+      winnerCard: p.winnerCard || null,
     })),
     myHand: player ? player.hand : [],
     myFaceUp: player ? player.faceUp : [],
     myFaceDown: player ? player.faceDown.map(c => ({ id: c.id })) : [],
     discardPile: game.discardPile.slice(-5),
+    fullDiscardPile: game.discardPile,
     discardPileCount: game.discardPile.length,
     drawPileCount: game.drawPile.length,
     currentPlayerIndex: game.currentPlayerIndex,
     lastAction: game.lastAction,
+    lastPlayedCard: game.lastPlayedCard || null,
+    lastPlayedPickedUp: game.lastPlayedPickedUp || false,
     shithead: game.shithead,
+    winnerCard: game.winnerCard || null,
     burnAnimation: game.burnAnimation || false,
     myIndex,
   }
@@ -151,6 +156,10 @@ function checkPlayerFinished(game, player) {
   if (player.hand.length === 0 && player.faceUp.length === 0 && player.faceDown.length === 0) {
     player.finished = true
     player.finishOrder = game.players.filter(p => p.finished).length
+    // Track the winning card (last card played by the finishing player)
+    if (game.lastPlayedCard) {
+      player.winnerCard = game.lastPlayedCard
+    }
     const activePlayers = game.players.filter(p => !p.finished)
     if (activePlayers.length <= 1) {
       if (activePlayers.length === 1) {
@@ -249,10 +258,11 @@ app.prepare().then(() => {
         p.faceDown = deck.slice(ci, ci + 3); ci += 3
         p.faceUp = deck.slice(ci, ci + 3); ci += 3
         p.hand = deck.slice(ci, ci + 3); ci += 3
-        p.ready = false; p.finished = false; p.finishOrder = 0
+        p.ready = false; p.finished = false; p.finishOrder = 0; p.winnerCard = null
       }
       game.drawPile = deck.slice(ci)
       game.discardPile = []
+      game.lastPlayedCard = null; game.lastPlayedPickedUp = false
       game.phase = 'swapping'
       game.shithead = null
       game.lastAction = 'Tauscht eure Karten!'
@@ -344,6 +354,8 @@ app.prepare().then(() => {
         }
 
         if (!isPlayable) {
+          game.lastPlayedCard = card
+          game.lastPlayedPickedUp = true
           player.hand = [...player.hand, ...game.discardPile]
           game.discardPile = []
           game.lastAction = `${player.name} deckt ${cardName(card)} auf — nimmt Stapel!`
@@ -353,6 +365,8 @@ app.prepare().then(() => {
           return
         }
 
+        game.lastPlayedCard = card
+        game.lastPlayedPickedUp = false
         let burned = card.rank === '10' || checkFourOfAKind(game.discardPile)
         if (burned) {
           game.burnAnimation = true
@@ -395,6 +409,8 @@ app.prepare().then(() => {
         while (player.hand.length < 3 && game.drawPile.length > 0) player.hand.push(game.drawPile.pop())
       }
 
+      game.lastPlayedCard = cards[0]
+      game.lastPlayedPickedUp = false
       const label = cards.length > 1 ? `${cards.length}x ${cardName(cards[0])}` : cardName(cards[0])
       let burned = cards[0].rank === '10' || checkFourOfAKind(game.discardPile)
 
@@ -426,6 +442,8 @@ app.prepare().then(() => {
       const player = game.players[pi]
       player.hand = [...player.hand, ...game.discardPile]
       game.discardPile = []
+      game.lastPlayedCard = null
+      game.lastPlayedPickedUp = false
       game.lastAction = `${player.name} nimmt den Stapel auf`
       advanceTurn(game)
       callback?.({ success: true })
@@ -439,11 +457,12 @@ app.prepare().then(() => {
       game.phase = 'lobby'
       game.drawPile = []; game.discardPile = []
       game.currentPlayerIndex = 0; game.shithead = null
+      game.lastPlayedCard = null; game.lastPlayedPickedUp = false; game.winnerCard = null
       game.lastAction = 'Neues Spiel!'
       game.players = game.players.filter(p => p.connected)
       for (const p of game.players) {
         p.hand = []; p.faceUp = []; p.faceDown = []
-        p.ready = false; p.finished = false; p.finishOrder = 0
+        p.ready = false; p.finished = false; p.finishOrder = 0; p.winnerCard = null
       }
       if (game.players.length > 0) game.hostId = game.players[0].id
       callback?.({ success: true })

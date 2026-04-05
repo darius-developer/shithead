@@ -13,6 +13,7 @@ interface Props {
 export default function GameBoard({ gameState, playerId, socket }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [error, setError] = useState('')
+  const [showPileOverlay, setShowPileOverlay] = useState(false)
 
   const myIdx = gameState.myIndex
   const isMyTurn = gameState.currentPlayerIndex === myIdx
@@ -174,7 +175,7 @@ export default function GameBoard({ gameState, playerId, socket }: Props) {
 
         {/* Discard pile */}
         <div className="text-center space-y-1">
-          <div className="pile-zone">
+          <div className="pile-zone" onClick={() => gameState.discardPile.length > 0 && setShowPileOverlay(true)} style={{ cursor: gameState.discardPile.length > 0 ? 'pointer' : 'default' }}>
             {gameState.discardPile.length === 0 ? (
               <div className="card" style={{
                 border: '1.5px dashed rgba(255,255,255,0.08)', borderRadius: 8,
@@ -196,7 +197,7 @@ export default function GameBoard({ gameState, playerId, socket }: Props) {
               ))
             )}
             {isMyTurn && !hasPlayable && gameState.discardPile.length > 0 && (
-              <div className="pickup-overlay" onClick={pickUp}>Aufnehmen</div>
+              <div className="pickup-overlay" onClick={(e) => { e.stopPropagation(); pickUp() }}>Aufnehmen</div>
             )}
           </div>
           {gameState.discardPileCount > 0 && (
@@ -204,6 +205,20 @@ export default function GameBoard({ gameState, playerId, socket }: Props) {
           )}
         </div>
       </div>
+
+      {/* Last played card banner (especially for face-down reveals) */}
+      {gameState.lastPlayedCard && gameState.lastAction && (
+        <div className={`flex items-center justify-center gap-2 py-1.5 px-3 mx-4 rounded-lg fade-in ${
+          gameState.lastPlayedPickedUp ? 'bg-red-950/40 border border-red-500/20' : 'bg-white/5 border border-white/10'
+        }`}>
+          <div className={`w-[28px] h-[40px] rounded-[4px] bg-white flex items-center justify-center flex-shrink-0 ${
+            gameState.lastPlayedCard.suit === 'hearts' || gameState.lastPlayedCard.suit === 'diamonds' ? 'text-red-500' : 'text-gray-700'
+          }`}>
+            <span className="text-[10px] font-black">{gameState.lastPlayedCard.rank}</span>
+          </div>
+          <span className="text-[11px] text-white/60 font-medium truncate">{gameState.lastAction}</span>
+        </div>
+      )}
 
       {/* Error */}
       {error && <div className="text-center text-red-400 text-xs py-1 fade-in font-medium">{error}</div>}
@@ -329,6 +344,26 @@ export default function GameBoard({ gameState, playerId, socket }: Props) {
           </div>
         )}
       </div>
+
+      {/* Pile overlay */}
+      {showPileOverlay && gameState.fullDiscardPile && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center p-4" onClick={() => setShowPileOverlay(false)}>
+          <div className="w-full max-w-[400px] max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-white/80 text-sm font-bold">Ablagestapel ({gameState.fullDiscardPile.length} Karten)</h3>
+              <button className="text-white/40 hover:text-white/80 text-xl leading-none px-2" onClick={() => setShowPileOverlay(false)}>&times;</button>
+            </div>
+            <div className="overflow-y-auto flex-1 grid grid-cols-5 gap-1.5 pb-4">
+              {gameState.fullDiscardPile.map((card: any, i: number) => (
+                <div key={card.id} className="relative">
+                  <CardComponent card={card} style={{ position: 'relative', transform: 'none' }} />
+                  <div className="absolute top-0 left-0 bg-black/60 text-white/40 text-[7px] font-bold px-1 rounded-br-[3px]">{i + 1}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

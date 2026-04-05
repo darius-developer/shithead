@@ -1,6 +1,7 @@
 'use client'
 
 import { Socket } from 'socket.io-client'
+import CardComponent from './Card'
 
 interface Props {
   gameState: any
@@ -42,6 +43,11 @@ export default function GameOver({ gameState, playerId, socket, onLeave }: Props
                 {PLACE_EMOJI[i + 1] || `#${i + 1}`}
               </span>
               <span className="font-semibold flex-1 text-left text-sm">{p.name}</span>
+              {p.winnerCard && (
+                <div className="flex-shrink-0" style={{ width: 24, height: 34 }}>
+                  <CardComponent card={p.winnerCard} style={{ width: 24, height: 34, fontSize: '6px', position: 'relative', transform: 'none' }} className="mini-winner-card" />
+                </div>
+              )}
               {p.id === playerId && <span className="text-[9px] text-yellow-400 font-bold tracking-wider">DU</span>}
             </div>
           ))}

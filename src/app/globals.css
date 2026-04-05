@@ -377,3 +377,14 @@ body {
 }
 .draw-stack::before { top: -2px; left: 1px; }
 .draw-stack::after { top: -4px; left: 2px; }
+
+/* ===================== MINI WINNER CARD ===================== */
+.mini-winner-card {
+  width: 24px !important;
+  height: 34px !important;
+  border-radius: 4px !important;
+  font-size: 6px !important;
+}
+.mini-winner-card .card-corner { display: none; }
+.mini-winner-card .card-suit-big { font-size: 10px; }
+.mini-winner-card .card-rank { font-size: 8px; font-weight: 900; }
