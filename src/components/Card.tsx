@@ -1,91 +1,87 @@
 'use client'
 
-interface CardData {
-  id: string
-  suit: string
-  rank: string
-  value: number
-}
+import { forwardRef } from 'react'
+import { motion, HTMLMotionProps } from 'motion/react'
+import { CardData, SUIT_SYMBOL, SPECIALS, isRed } from '@/lib/cards'
 
-interface CardProps {
-  card?: CardData | { id: string }
+type Props = Omit<HTMLMotionProps<'div'>, 'children'> & {
+  card?: CardData | { id: string } | null
   faceDown?: boolean
+  /** Card width in CSS (e.g. 'var(--cw-hand)' or '40px'). */
+  w?: string
   selected?: boolean
   playable?: boolean
-  notPlayable?: boolean
-  onClick?: () => void
-  style?: React.CSSProperties
-  className?: string
+  dim?: boolean
+  glow?: boolean
 }
 
-const suitSymbol: Record<string, string> = {
-  hearts: '\u2665', diamonds: '\u2666', clubs: '\u2663', spades: '\u2660',
-}
-const suitColor: Record<string, string> = {
-  hearts: 'suit-red', diamonds: 'suit-red', clubs: 'suit-black', spades: 'suit-black',
-}
+const FACE: Record<string, string> = { J: 'B', Q: 'D', K: 'K', A: 'A' }
 
-// Special card badge
-function getSpecial(rank: string): string | null {
-  if (rank === '2') return 'RESET'
-  if (rank === '7') return '\u22647'
-  if (rank === '8') return 'GHOST'
-  if (rank === '10') return 'BURN'
-  return null
-}
+const SuitGlyph = ({ suit }: { suit: string }) => <span className="glyph">{SUIT_SYMBOL[suit]}</span>
 
-export default function Card({ card, faceDown, selected, playable, notPlayable, onClick, style, className = '' }: CardProps) {
+const Card = forwardRef<HTMLDivElement, Props>(function Card(
+  { card, faceDown, w, selected, playable, dim, glow, className = '', style, ...rest },
+  ref,
+) {
+  const sizeStyle = { ...(w ? { ['--w' as any]: w } : null), ...style }
+
   if (faceDown || !card || !('suit' in card)) {
     return (
-      <div
-        className={`card card-back ${className}`}
-        onClick={onClick}
-        style={style}
-      />
+      <motion.div
+        ref={ref}
+        className={`pc pc-back ${playable ? 'is-playable' : ''} ${glow ? 'is-glow' : ''} ${className}`}
+        style={sizeStyle}
+        {...rest}
+      >
+        <div className="pc-back-inner"><span className="pc-back-mark">S</span></div>
+      </motion.div>
     )
   }
 
   const c = card as CardData
-  const color = suitColor[c.suit]
-  const sym = suitSymbol[c.suit]
-  const special = getSpecial(c.rank)
+  const special = SPECIALS[c.rank]
+  const face = FACE[c.rank]
+  const label = face || c.rank
 
   return (
-    <div
-      className={`card card-front ${selected ? 'selected' : ''} ${playable ? 'playable' : ''} ${notPlayable ? 'not-playable' : ''} ${className}`}
-      onClick={onClick}
-      style={style}
+    <motion.div
+      ref={ref}
+      className={[
+        'pc pc-front',
+        isRed(c.suit) ? 'is-red' : 'is-black',
+        selected ? 'is-selected' : '',
+        playable ? 'is-playable' : '',
+        dim ? 'is-dim' : '',
+        special ? `sp-${special.key}` : '',
+        className,
+      ].join(' ')}
+      style={sizeStyle}
+      aria-label={`${c.rank} ${c.suit}`}
+      {...rest}
     >
-      {/* Corner top-left */}
-      <div className={`card-corner card-corner-tl ${color}`}>
-        <span>{c.rank}</span>
-        <span style={{ fontSize: '7px', lineHeight: 1 }}>{sym}</span>
+      <div className="pc-idx pc-idx-tl">
+        <span className="pc-rank">{label}</span>
+        <SuitGlyph suit={c.suit} />
       </div>
-      {/* Corner bottom-right */}
-      <div className={`card-corner card-corner-br ${color}`}>
-        <span>{c.rank}</span>
-        <span style={{ fontSize: '7px', lineHeight: 1 }}>{sym}</span>
+      <div className="pc-idx pc-idx-br">
+        <span className="pc-rank">{label}</span>
+        <SuitGlyph suit={c.suit} />
       </div>
-      {/* Center */}
-      <div className={`card-suit-big ${color}`}>{sym}</div>
-      <div className={`card-rank ${color}`}>{c.rank}</div>
-      {/* Special badge */}
+      <div className={`pc-center ${face ? 'is-face' : ''}`}>
+        {face && c.rank !== 'A' ? (
+          <div className="pc-face">
+            <span className="pc-face-letter">{label}</span>
+            <span className="pc-face-suit">{SUIT_SYMBOL[c.suit]}</span>
+          </div>
+        ) : (
+          <span className={`pc-pip ${c.rank === 'A' ? 'is-ace' : ''}`}>{SUIT_SYMBOL[c.suit]}</span>
+        )}
+      </div>
       {special && (
-        <div style={{
-          position: 'absolute',
-          bottom: '2px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          fontSize: '6px',
-          fontWeight: 900,
-          letterSpacing: '0.5px',
-          textTransform: 'uppercase',
-          color: c.rank === '10' ? '#d32f2f' : c.rank === '2' ? '#1565c0' : c.rank === '8' ? '#7b1fa2' : '#e65100',
-          opacity: 0.7,
-        }}>
-          {special}
-        </div>
+        <div className="pc-band"><span>{special.short}</span></div>
       )}
-    </div>
+    </motion.div>
   )
-}
+})
+
+export default Card

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="f" cx="50%" cy="40%" r="75%">
+      <stop offset="0" stop-color="#13704a"/>
+      <stop offset=".6" stop-color="#0b5235"/>
+      <stop offset="1" stop-color="#03200f"/>
+    </radialGradient>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3c9"/>
+      <stop offset=".5" stop-color="#e7c36a"/>
+      <stop offset="1" stop-color="#c99a3b"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#f)"/>
+  <g transform="translate(256 290)">
+    <rect x="-95" y="-150" width="170" height="238" rx="18" fill="#8f1d2c" stroke="#e7c36a" stroke-width="6" transform="rotate(-16)"/>
+    <rect x="-80" y="-155" width="170" height="238" rx="18" fill="#fbf8f0" transform="rotate(10)"/>
+    <text x="22" y="10" transform="rotate(10)" font-family="Georgia, serif" font-size="150" font-weight="700" fill="#c7192e" text-anchor="middle">♥</text>
+  </g>
+  <text x="256" y="470" font-family="Helvetica, Arial, sans-serif" font-size="64" font-weight="900" fill="url(#g)" text-anchor="middle" letter-spacing="2">SHITHEAD</text>
+</svg>

@@ -2,10 +2,14 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { io, Socket } from 'socket.io-client'
+import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
 import GameBoard from '@/components/GameBoard'
 import Lobby from '@/components/Lobby'
 import SwapPhase from '@/components/SwapPhase'
 import GameOver from '@/components/GameOver'
+import Card from '@/components/Card'
+import { Sheet, RulesContent, SettingsContent, SpecialCardsRow, IconSettings } from '@/components/ui'
+import { play, unlockAudio, vibrate } from '@/lib/feedback'
 
 export default function Home() {
   const socketRef = useRef<Socket | null>(null)
@@ -17,7 +21,7 @@ export default function Home() {
   const [joinCode, setJoinCode] = useState('')
   const [error, setError] = useState('')
   const [connecting, setConnecting] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [sheet, setSheet] = useState<null | 'settings' | 'rules'>(null)
 
   // Init socket once on mount
   useEffect(() => {
@@ -39,16 +43,13 @@ export default function Home() {
     })
 
     s.on('connect', () => {
-      console.log('[SH] connected', s.id)
       setConnected(true)
 
       // Auto-rejoin if we were in a game
       const savedCode = localStorage.getItem('sh-code')
       const savedPid = localStorage.getItem('sh-pid')
       if (savedCode && savedPid) {
-        console.log('[SH] auto-rejoin', savedCode, savedPid)
         s.emit('rejoin-game', { code: savedCode, savedPlayerId: savedPid }, (res: any) => {
-          console.log('[SH] rejoin result', res)
           if (res.success) {
             setPlayerId(savedPid)
           } else {
@@ -60,19 +61,10 @@ export default function Home() {
       }
     })
 
-    s.on('disconnect', () => {
-      console.log('[SH] disconnected')
-      setConnected(false)
-    })
+    s.on('disconnect', () => setConnected(false))
 
     s.on('game-state', (state: any) => {
-      setGameState((prev: any) => {
-        if (prev && state.lastAction !== prev.lastAction && state.phase === 'playing') {
-          setToast(state.lastAction)
-          setTimeout(() => setToast(null), 1600)
-        }
-        return state
-      })
+      setGameState(state)
       setScreen('game')
     })
 
@@ -80,21 +72,25 @@ export default function Home() {
       setScreen('menu')
       setGameState(null)
       setPlayerId(null)
-      setError('Du wurdest gekickt')
+      setError('Du wurdest aus dem Spiel entfernt')
     })
 
-    s.on('connect_error', (err) => {
-      console.log('[SH] connect_error', err.message)
-      setConnecting(false)
-    })
+    s.on('connect_error', () => setConnecting(false))
 
     socketRef.current = s
 
+    // Browsers only allow audio after a user gesture
+    const unlock = () => unlockAudio()
+    window.addEventListener('pointerdown', unlock, { once: true })
+
     return () => {
+      window.removeEventListener('pointerdown', unlock)
       s.disconnect()
       socketRef.current = null
     }
   }, [])
+
+  useGameFeedback(gameState)
 
   const emitWithRetry = useCallback((event: string, data: any, cb: (res: any) => void) => {
     const s = socketRef.current
@@ -119,7 +115,7 @@ export default function Home() {
 
   const createGame = () => {
     const name = playerName.trim()
-    if (!name) return setError('Name eingeben!')
+    if (!name) return setError('Gib zuerst deinen Namen ein')
     setError('')
     setConnecting(true)
     localStorage.setItem('sh-name', name)
@@ -139,8 +135,8 @@ export default function Home() {
   const joinGame = () => {
     const name = playerName.trim()
     const code = joinCode.trim().toUpperCase()
-    if (!name) return setError('Name eingeben!')
-    if (!code) return setError('Code eingeben!')
+    if (!name) return setError('Gib zuerst deinen Namen ein')
+    if (!code) return setError('Gib den Spielcode ein')
     setError('')
     setConnecting(true)
     localStorage.setItem('sh-name', name)
@@ -158,6 +154,7 @@ export default function Home() {
   }
 
   const leaveGame = () => {
+    setSheet(null)
     setScreen('menu')
     setGameState(null)
     setPlayerId(null)
@@ -172,85 +169,186 @@ export default function Home() {
   }
 
   const socket = socketRef.current
+  const inGame = screen === 'game' && gameState && socket
+  const phaseKey = inGame ? gameState.phase : 'menu'
 
-  // MENU SCREEN
-  if (screen === 'menu' || !gameState) {
-    return (
-      <div className="h-[100dvh] flex flex-col items-center justify-center p-6">
-        <div className="w-full max-w-[340px] space-y-7">
-          <div className="text-center space-y-3">
-            <div className="text-7xl bounce-in">💩</div>
-            <h1 className="text-4xl font-black tracking-tight glow-text">SHITHEAD</h1>
-            <p className="text-[13px] text-white/35 font-medium tracking-wide">Das Kartenspiel</p>
+  return (
+    <MotionConfig reducedMotion="user">
+      <LayoutGroup>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.main
+            key={phaseKey}
+            className="h-[100dvh] flex flex-col relative z-[1]"
+            initial={{ opacity: 0, scale: .985 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: .985 }}
+            transition={{ duration: .22 }}
+          >
+            {!inGame && (
+              <Menu
+                connected={connected}
+                playerName={playerName} setPlayerName={setPlayerName}
+                joinCode={joinCode} setJoinCode={setJoinCode}
+                connecting={connecting} error={error}
+                onCreate={createGame} onJoin={joinGame}
+                onSettings={() => setSheet('settings')} onRules={() => setSheet('rules')}
+              />
+            )}
+            {inGame && gameState.phase === 'lobby' && <Lobby gameState={gameState} playerId={playerId!} socket={socket} onLeave={leaveGame} onRules={() => setSheet('rules')} />}
+            {inGame && gameState.phase === 'swapping' && <SwapPhase gameState={gameState} playerId={playerId!} socket={socket} />}
+            {inGame && gameState.phase === 'playing' && <GameBoard gameState={gameState} playerId={playerId!} socket={socket} connected={connected} onMenu={() => setSheet('settings')} />}
+            {inGame && gameState.phase === 'finished' && <GameOver gameState={gameState} playerId={playerId!} socket={socket} onLeave={leaveGame} />}
+          </motion.main>
+        </AnimatePresence>
+      </LayoutGroup>
+
+      <Sheet open={sheet === 'settings'} onClose={() => setSheet(null)} title="Einstellungen">
+        <SettingsContent onRules={() => setSheet('rules')} onLeave={inGame ? leaveGame : undefined} />
+      </Sheet>
+      <Sheet open={sheet === 'rules'} onClose={() => setSheet(null)} title="Spielregeln">
+        <RulesContent />
+      </Sheet>
+    </MotionConfig>
+  )
+}
+
+/** Sounds and vibration derived from state changes, so they also fire for other players' moves. */
+function useGameFeedback(state: any) {
+  const prev = useRef<any>(null)
+  useEffect(() => {
+    const p = prev.current
+    prev.current = state
+    if (!state || !p) return
+    if (state.phase !== p.phase) {
+      if (state.phase === 'swapping') play('deal')
+      if (state.phase === 'finished') {
+        const me = state.players[state.myIndex]
+        if (me && me.id === state.shithead) { play('lose'); vibrate([60, 60, 60]) } else play('win')
+      }
+      if (state.phase === 'playing' && state.currentPlayerIndex === state.myIndex) { play('turn'); vibrate([30, 40, 30]) }
+      return
+    }
+    if (state.phase !== 'playing') return
+    if (state.burnAnimation && !p.burnAnimation) { play('burn'); vibrate([40, 30, 90]) }
+    else if (state.lastAction !== p.lastAction && /nimmt/.test(state.lastAction)) play('pickup')
+    else if (state.discardPileCount > p.discardPileCount) play('play')
+    if (state.currentPlayerIndex === state.myIndex && p.currentPlayerIndex !== p.myIndex) {
+      setTimeout(() => play('turn'), 180)
+      vibrate([30, 40, 30])
+    }
+  }, [state])
+}
+
+function Menu(props: {
+  connected: boolean
+  playerName: string; setPlayerName: (v: string) => void
+  joinCode: string; setJoinCode: (v: string) => void
+  connecting: boolean; error: string
+  onCreate: () => void; onJoin: () => void
+  onSettings: () => void; onRules: () => void
+}) {
+  const { connected, playerName, setPlayerName, joinCode, setJoinCode, connecting, error } = props
+  const fan = [
+    { id: 'logo-a', rank: '10', suit: 'hearts', rot: -16, x: -34 },
+    { id: 'logo-b', rank: 'A', suit: 'spades', rot: 0, x: 0 },
+    { id: 'logo-c', rank: '2', suit: 'diamonds', rot: 16, x: 34 },
+  ]
+  return (
+    <div className="flex-1 overflow-y-auto">
+      <div className="min-h-full flex flex-col items-center justify-center px-6 py-8" style={{ paddingTop: 'max(32px, var(--safe-t))' }}>
+        <button className="icon-btn fixed right-4 top-4 z-10" style={{ top: 'max(16px, var(--safe-t))' }} onClick={props.onSettings} aria-label="Einstellungen">
+          <IconSettings />
+        </button>
+
+        <div className="w-full max-w-[400px] flex flex-col gap-7">
+          <div className="flex flex-col items-center gap-5">
+            <div className="relative h-[124px] w-[180px]">
+              {fan.map((c, i) => (
+                <motion.div
+                  key={c.id}
+                  className="absolute left-1/2 top-0"
+                  style={{ marginLeft: -36 }}
+                  initial={{ y: 60, opacity: 0, rotate: 0, x: 0 }}
+                  animate={{ y: i === 1 ? -6 : 4, opacity: 1, rotate: c.rot, x: c.x }}
+                  transition={{ type: 'spring', stiffness: 220, damping: 18, delay: .08 * i }}
+                >
+                  <Card card={{ id: c.id, rank: c.rank, suit: c.suit as any, value: 0 }} w="72px" style={{ cursor: 'default' }} />
+                </motion.div>
+              ))}
+            </div>
+            <div className="text-center">
+              <h1 className="wordmark text-[52px] leading-none">SHITHEAD</h1>
+              <p className="label mt-3">Das Kartenspiel für die Runde</p>
+            </div>
           </div>
 
-          <div>
+          <div className="flex flex-col gap-3">
             <input
+              data-testid="name"
               type="text"
-              className="input"
+              className="field text-center"
               placeholder="Dein Name"
               value={playerName}
               onChange={e => setPlayerName(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && props.onCreate()}
               maxLength={12}
               autoComplete="off"
-              style={{ letterSpacing: '1px' }}
+              enterKeyHint="go"
             />
+            <button data-testid="create" className="btn btn-gold w-full text-[17px]" onClick={props.onCreate} disabled={connecting}>
+              {connecting ? 'Verbinde …' : 'Neues Spiel starten'}
+            </button>
           </div>
 
-          <button className="btn btn-gold w-full" onClick={createGame} disabled={connecting}>
-            {connecting ? 'Verbinde...' : 'Neues Spiel'}
-          </button>
-
-          <div className="divider">
-            <span className="text-[10px] text-white/20 uppercase tracking-[3px] font-semibold">oder beitreten</span>
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-white/10" />
+            <span className="label">oder mit Code beitreten</span>
+            <div className="h-px flex-1 bg-white/10" />
           </div>
 
           <div className="flex gap-2">
             <input
+              data-testid="join-code"
               type="text"
-              className="input flex-1 uppercase tracking-[4px]"
+              inputMode="text"
+              className="field flex-1 text-center uppercase tracking-[.4em] font-display font-extrabold"
               placeholder="CODE"
               value={joinCode}
               onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+              onKeyDown={e => e.key === 'Enter' && props.onJoin()}
               maxLength={5}
               autoComplete="off"
+              autoCapitalize="characters"
+              enterKeyHint="go"
             />
-            <button className="btn btn-glass px-6" onClick={joinGame} disabled={connecting}>
-              Join
+            <button data-testid="join" className="btn btn-ghost px-6" onClick={props.onJoin} disabled={connecting}>
+              Beitreten
             </button>
           </div>
 
-          {error && (
-            <div className="text-center text-red-400 text-sm fade-in font-medium">{error}</div>
-          )}
+          <AnimatePresence>
+            {error && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                className="text-center text-[15px] font-semibold text-[color:var(--danger)]"
+                role="alert"
+              >
+                {error}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          {/* Connection indicator */}
-          <div className="text-center">
-            <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 ${connected ? 'bg-green-400' : 'bg-red-400'}`} />
-            <span className="text-[10px] text-white/20">{connected ? 'Verbunden' : 'Verbinde...'}</span>
-          </div>
+          <button className="panel p-4 pt-5 flex flex-col gap-3 items-center" onClick={props.onRules}>
+            <SpecialCardsRow w="40px" />
+            <span className="text-[13px] text-[color:var(--faint)]">Sonderkarten · alle Regeln antippen</span>
+          </button>
 
-          <div className="glass-dark p-4 space-y-1.5 text-[11px] text-white/30 text-center leading-relaxed">
-            <div className="flex justify-center gap-4 text-white/40 font-semibold">
-              <span className="text-blue-400">2 Reset</span>
-              <span className="text-orange-400">7 Limbo</span>
-              <span className="text-purple-400">8 Ghost</span>
-              <span className="text-red-400">10 Burn</span>
-            </div>
-            <p>4 gleiche = Burn &middot; Letzter = Shithead</p>
+          <div className="flex items-center justify-center gap-2 text-[12px] text-[color:var(--faint)]">
+            <span className={`inline-block w-2 h-2 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
+            {connected ? 'Verbunden' : 'Verbinde …'}
           </div>
         </div>
       </div>
-    )
-  }
-
-  return (
-    <div className="h-[100dvh] flex flex-col">
-      {toast && <div className="toast">{toast}</div>}
-      {gameState.phase === 'lobby' && socket && <Lobby gameState={gameState} playerId={playerId!} socket={socket} onLeave={leaveGame} />}
-      {gameState.phase === 'swapping' && socket && <SwapPhase gameState={gameState} playerId={playerId!} socket={socket} />}
-      {gameState.phase === 'playing' && socket && <GameBoard gameState={gameState} playerId={playerId!} socket={socket} />}
-      {gameState.phase === 'finished' && socket && <GameOver gameState={gameState} playerId={playerId!} socket={socket} onLeave={leaveGame} />}
     </div>
   )
 }
