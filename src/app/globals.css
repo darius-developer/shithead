@@ -45,7 +45,12 @@
 }
 
 @media (min-width: 768px) and (min-height: 700px) {
-  :root { --cw-mini: clamp(22px, 2.6vw, 34px); }
+  :root {
+    --cw-mini: clamp(26px, min(4.4vw, 3.6dvh), 44px);
+    --cw-table: clamp(60px, min(11vw, 8.5dvh), 104px);
+  }
+  .seat .avatar { --size: 54px !important; }
+  .seat .text-\[13px\] { font-size: 15px; }
 }
 
 * {

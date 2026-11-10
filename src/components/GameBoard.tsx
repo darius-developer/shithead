@@ -423,11 +423,12 @@ const pileExitVariants: Variants = {
 
 function Seat({ opp, active, count }: { opp: any; active: boolean; count: number }) {
   const avatar = count <= 2 ? 48 : count <= 3 ? 44 : 38
+  const mini = count >= 5 ? 'calc(var(--cw-mini) * .8)' : 'var(--cw-mini)'
   return (
     <motion.div
       ref={register(`seat:${opp.id}`)}
       layout
-      className={`flex flex-col items-center gap-1 rounded-2xl px-1.5 py-1.5 min-w-0 transition-colors ${active ? 'bg-[rgba(231,195,106,.12)]' : ''} ${opp.finished ? 'opacity-50' : ''}`}
+      className={`seat flex flex-col items-center gap-1 rounded-2xl px-1.5 py-1.5 min-w-0 transition-colors ${active ? 'bg-[rgba(231,195,106,.12)]' : ''} ${opp.finished ? 'opacity-50' : ''}`}
       style={{ flex: `0 1 ${100 / Math.max(count, 2)}%`, maxWidth: 180 }}
     >
       <div className="relative">
@@ -443,15 +444,15 @@ function Seat({ opp, active, count }: { opp: any; active: boolean; count: number
       <div className={`text-[13px] font-semibold truncate max-w-full ${active ? 'gold-text' : ''}`}>{opp.name}</div>
       {!opp.connected && <div className="text-[10px] font-bold text-[color:var(--danger)] -mt-1">offline</div>}
       {(opp.faceUp.length > 0 || opp.faceDownCount > 0) && (
-        <div className="flex gap-[3px]">
+        <div className={`flex ${count >= 5 ? 'gap-[2px]' : 'gap-[3px]'}`}>
           {[0, 1, 2].map(i => {
             const fu = opp.faceUp[i]
             const hasFd = i < opp.faceDownCount
             if (!fu && !hasFd) return null
             return (
-              <div key={i} className="relative" style={{ width: 'var(--cw-mini)', height: 'calc(var(--cw-mini) * 1.4 + 3px)' }}>
-                {hasFd && <CardComponent faceDown w="var(--cw-mini)" style={{ position: 'absolute', top: 0, left: 0, cursor: 'default' }} />}
-                {fu && <CardComponent layoutId={fu.id} card={fu} w="var(--cw-mini)" className="pc-mini" style={{ position: 'absolute', top: 3, left: 0, cursor: 'default' }} />}
+               <div key={i} className="relative" style={{ width: mini, height: `calc(${mini} * 1.4 + 3px)` }}>
+                {hasFd && <CardComponent faceDown w={mini} style={{ position: 'absolute', top: 0, left: 0, cursor: 'default' }} />}
+                {fu && <CardComponent layoutId={fu.id} card={fu} w={mini} className="pc-mini" style={{ position: 'absolute', top: 3, left: 0, cursor: 'default' }} />}
               </div>
             )
           })}
@@ -540,8 +541,8 @@ function Hand({ refEl, cards, selected, isMyTurn, canPlay, shakeId, entry, onTap
 }
 
 function EventChip({ state }: { state: any }) {
-  const lp = state.lastPlayedCard
   const text: string = state.lastAction || ''
+  const lp = /spielt|deckt/.test(text) ? state.lastPlayedCard : null
   const burn = /BURN|verbrannt/.test(text)
   const picked = state.lastPlayedPickedUp || /nimmt/.test(text)
   return (

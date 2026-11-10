@@ -126,23 +126,28 @@ async function runViewport(browser, name, cfg, args) {
       const blind = page.locator(T('blind-card'))
       let acted = false
       try {
-      if (handAll > 0) {
-        if (await hand.count()) { await tapCard(hand.first()); await tap(page.locator(T('play')), 3000); acted = true }
-      } else if (await table.count()) {
-        await tapCard(table.first()); await tap(page.locator(T('play')), 3000); acted = true
-      } else if ((await page.locator(T('table-card')).count()) === 0 && (await blind.count())) {
-        if (!blindShot) { blindShot = true; await shot('game-blind') }
-        await tap(blind.first(), 3000)
-        const pb = page.locator(T('play'))
-        await sleep(150)
-        if (await pb.count()) await tap(pb, 3000) // falls die UI nach dem Antippen noch bestätigen lässt
-        acted = true
-      }
-      if (!acted) {
-        if (await page.locator(T('pickup')).count()) { await tap(page.locator(T('pickup')), 3000); acted = true }
-        else { await sleep(200); continue }
-      }
-      } catch (e) { result.warnings.push(`Zug-Aktion fehlgeschlagen (Race?): ${e.message.split('\n').slice(0,12).join(' | ')}`); await sleep(300); continue }
+        const sel = page.locator(`${T('hand-card')}.is-selected, ${T('table-card')}.is-selected, ${T('blind-card')}.is-selected`)
+        const playBtn = page.locator(T('play'))
+        const confirmPlay = async () => { // Spielen-Knopf erst nach Auswahl aktiv
+          await page.waitForFunction(() => { const b = [...document.querySelectorAll('[data-testid=play]')].find(x => x.offsetParent); return b && !b.disabled }, null, { timeout: 3000 })
+          await tap(playBtn, 3000)
+        }
+        if (handAll > 0) {
+          if (await hand.count()) { if (!(await sel.count())) await tapCard(hand.first()); await confirmPlay(); acted = true }
+        } else if (await table.count()) {
+          if (!(await sel.count())) await tapCard(table.first()); await confirmPlay(); acted = true
+        } else if ((await page.locator(T('table-card')).count()) === 0 && (await blind.count())) {
+          if (!blindShot) { blindShot = true; await shot('game-blind') }
+          if (!(await sel.count())) await tap(blind.first(), 3000)
+          await sleep(150)
+          if (await playBtn.count()) await confirmPlay().catch(() => {}) // falls die UI nach dem Antippen noch bestätigen lässt
+          acted = true
+        }
+        if (!acted) {
+          if (await page.locator(T('pickup')).count()) { await tap(page.locator(T('pickup')), 3000); acted = true }
+          else { await sleep(200); continue }
+        }
+      } catch (e) { result.warnings.push(`Zug-Aktion fehlgeschlagen: ${e.message.split('\n').slice(0,12).join(' | ')}`); await sleep(300); continue }
       myMoves++
       await mark()
       if (!mid && myMoves >= 10) { mid = true; await shot('game-mid') }
