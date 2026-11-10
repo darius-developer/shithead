@@ -66,6 +66,34 @@ export interface ClientGameState {
   shithead: string | null
   burnAnimation: boolean
   myIndex: number
+  gameStats: Record<string, PlayerGameStats>
+  sessionStats: SessionStats
+}
+
+export interface PlayerGameStats {
+  pilePickups: number
+  cardsPickedUp: number
+  largestPickup: number
+  burnsCaused: number
+  failedBlindPlays: number
+  successfulBlindPlays: number
+  multiCardPlays: number
+  totalTurns: number
+  sevensPlayed: number
+  twosPlayed: number
+}
+
+export interface PlayerSessionStats {
+  name: string
+  wins: number
+  shitheadCount: number
+  totalFinishPosition: number
+  gamesParticipated: number
+}
+
+export interface SessionStats {
+  gamesPlayed: number
+  playerStats: Record<string, PlayerSessionStats>
 }
 
 export const RANK_VALUES: Record<Rank, number> = {

@@ -94,6 +94,56 @@ function cardName(card) {
   return `${card.rank}${symbols[card.suit]}`
 }
 
+function initGameStats(game) {
+  game.gameStats = {}
+  for (const p of game.players) {
+    game.gameStats[p.id] = {
+      pilePickups: 0,
+      cardsPickedUp: 0,
+      largestPickup: 0,
+      burnsCaused: 0,
+      failedBlindPlays: 0,
+      successfulBlindPlays: 0,
+      multiCardPlays: 0,
+      totalTurns: 0,
+      sevensPlayed: 0,
+      twosPlayed: 0,
+    }
+  }
+}
+
+function initSessionStats(game) {
+  if (!game.sessionStats) {
+    game.sessionStats = { gamesPlayed: 0, playerStats: {} }
+  }
+  for (const p of game.players) {
+    if (!game.sessionStats.playerStats[p.id]) {
+      game.sessionStats.playerStats[p.id] = {
+        name: p.name,
+        wins: 0,
+        shitheadCount: 0,
+        totalFinishPosition: 0,
+        gamesParticipated: 0,
+      }
+    }
+    game.sessionStats.playerStats[p.id].name = p.name
+  }
+}
+
+function recordSessionStats(game) {
+  if (game.statsRecorded) return
+  game.statsRecorded = true
+  game.sessionStats.gamesPlayed += 1
+  for (const p of game.players) {
+    const ss = game.sessionStats.playerStats[p.id]
+    if (!ss) continue
+    ss.gamesParticipated += 1
+    ss.totalFinishPosition += p.finishOrder || game.players.length
+    if (p.finishOrder === 1) ss.wins += 1
+    if (p.id === game.shithead) ss.shitheadCount += 1
+  }
+}
+
 function getClientState(game, playerId) {
   const player = game.players.find(p => p.id === playerId)
   const myIndex = game.players.findIndex(p => p.id === playerId)
@@ -128,6 +178,8 @@ function getClientState(game, playerId) {
     winnerCard: game.winnerCard || null,
     burnAnimation: game.burnAnimation || false,
     myIndex,
+    gameStats: game.gameStats || {},
+    sessionStats: game.sessionStats || { gamesPlayed: 0, playerStats: {} },
   }
 }
 
@@ -167,6 +219,7 @@ function checkPlayerFinished(game, player) {
         game.lastAction = `${activePlayers[0].name} ist der SHITHEAD!`
       }
       game.phase = 'finished'
+      recordSessionStats(game)
     }
   }
 }
@@ -253,19 +306,35 @@ app.prepare().then(() => {
       if (game.players.length < 2) return callback?.({ success: false, error: 'Min. 2 Spieler' })
 
       const deck = shuffle(createDeck())
-      let ci = 0
+
+      // Separate special cards (2, 8, 10) - these must not be face-down
+      const specialRanks = ['2', '8', '10']
+      const normalCards = deck.filter(c => !specialRanks.includes(c.rank))
+      const specialCards = deck.filter(c => specialRanks.includes(c.rank))
+
+      // Deal face-down cards only from normal cards
+      let ni = 0
       for (const p of game.players) {
-        p.faceDown = deck.slice(ci, ci + 3); ci += 3
-        p.faceUp = deck.slice(ci, ci + 3); ci += 3
-        p.hand = deck.slice(ci, ci + 3); ci += 3
+        p.faceDown = normalCards.slice(ni, ni + 3); ni += 3
         p.ready = false; p.finished = false; p.finishOrder = 0; p.winnerCard = null
       }
-      game.drawPile = deck.slice(ci)
+
+      // Remaining normal + all special cards, shuffled, for faceUp/hand/drawPile
+      const remaining = shuffle([...normalCards.slice(ni), ...specialCards])
+      let ri = 0
+      for (const p of game.players) {
+        p.faceUp = remaining.slice(ri, ri + 3); ri += 3
+        p.hand = remaining.slice(ri, ri + 3); ri += 3
+      }
+      game.drawPile = remaining.slice(ri)
       game.discardPile = []
       game.lastPlayedCard = null; game.lastPlayedPickedUp = false
       game.phase = 'swapping'
       game.shithead = null
       game.lastAction = 'Tauscht eure Karten!'
+      initGameStats(game)
+      initSessionStats(game)
+      game.statsRecorded = false
       callback?.({ success: true })
       broadcastGameState(io, game)
     })
@@ -354,6 +423,14 @@ app.prepare().then(() => {
         }
 
         if (!isPlayable) {
+          const stats = game.gameStats[playerId]
+          if (stats) {
+            stats.failedBlindPlays += 1
+            stats.pilePickups += 1
+            stats.cardsPickedUp += game.discardPile.length
+            stats.largestPickup = Math.max(stats.largestPickup, game.discardPile.length)
+            stats.totalTurns += 1
+          }
           game.lastPlayedCard = card
           game.lastPlayedPickedUp = true
           player.hand = [...player.hand, ...game.discardPile]
@@ -365,10 +442,20 @@ app.prepare().then(() => {
           return
         }
 
+        // Successful blind play
+        const blindStats = game.gameStats[playerId]
+        if (blindStats) {
+          blindStats.successfulBlindPlays += 1
+          blindStats.totalTurns += 1
+          if (card.rank === '2') blindStats.twosPlayed += 1
+          if (card.rank === '7') blindStats.sevensPlayed += 1
+        }
+
         game.lastPlayedCard = card
         game.lastPlayedPickedUp = false
         let burned = card.rank === '10' || checkFourOfAKind(game.discardPile)
         if (burned) {
+          if (blindStats) blindStats.burnsCaused += 1
           game.burnAnimation = true
           game.discardPile = []
           game.lastAction = `${player.name} deckt ${cardName(card)} auf — BURN!`
@@ -387,6 +474,15 @@ app.prepare().then(() => {
 
       // NORMAL PLAY
       if (!canPlayCard(cards[0], game.discardPile)) return callback?.({ success: false, error: 'Kann nicht gespielt werden' })
+
+      // Track stats
+      const playStats = game.gameStats[playerId]
+      if (playStats) {
+        playStats.totalTurns += 1
+        if (cards.length >= 2) playStats.multiCardPlays += 1
+        if (cards[0].rank === '2') playStats.twosPlayed += cards.length
+        if (cards[0].rank === '7') playStats.sevensPlayed += cards.length
+      }
 
       // Remove from source
       const idSet = new Set(cardIds)
@@ -415,6 +511,7 @@ app.prepare().then(() => {
       let burned = cards[0].rank === '10' || checkFourOfAKind(game.discardPile)
 
       if (burned) {
+        if (playStats) playStats.burnsCaused += 1
         game.burnAnimation = true
         game.discardPile = []
         game.lastAction = `${player.name} spielt ${label} — BURN!${handBurnMsg}`
@@ -440,6 +537,13 @@ app.prepare().then(() => {
       if (game.discardPile.length === 0) return callback?.({ success: false, error: 'Stapel ist leer' })
 
       const player = game.players[pi]
+      const pickupStats = game.gameStats?.[playerId]
+      if (pickupStats) {
+        pickupStats.pilePickups += 1
+        pickupStats.cardsPickedUp += game.discardPile.length
+        pickupStats.largestPickup = Math.max(pickupStats.largestPickup, game.discardPile.length)
+        pickupStats.totalTurns += 1
+      }
       player.hand = [...player.hand, ...game.discardPile]
       game.discardPile = []
       game.lastPlayedCard = null
@@ -459,6 +563,8 @@ app.prepare().then(() => {
       game.currentPlayerIndex = 0; game.shithead = null
       game.lastPlayedCard = null; game.lastPlayedPickedUp = false; game.winnerCard = null
       game.lastAction = 'Neues Spiel!'
+      game.gameStats = {}
+      game.statsRecorded = false
       game.players = game.players.filter(p => p.connected)
       for (const p of game.players) {
         p.hand = []; p.faceUp = []; p.faceDown = []

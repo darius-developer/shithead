@@ -108,19 +108,31 @@ export class GameEngine {
     if (this.state.phase !== 'lobby') return false
 
     const deck = shuffle(createDeck())
-    let cardIndex = 0
 
+    // Separate special cards (2, 8, 10) from normal cards
+    const specialRanks = ['2', '8', '10']
+    const normalCards = deck.filter(c => !specialRanks.includes(c.rank))
+    const specialCards = deck.filter(c => specialRanks.includes(c.rank))
+
+    // Deal face-down cards only from normal cards
+    let normalIndex = 0
     for (const player of this.state.players) {
-      player.faceDown = deck.slice(cardIndex, cardIndex + 3)
-      cardIndex += 3
-      player.faceUp = deck.slice(cardIndex, cardIndex + 3)
-      cardIndex += 3
-      player.hand = deck.slice(cardIndex, cardIndex + 3)
-      cardIndex += 3
+      player.faceDown = normalCards.slice(normalIndex, normalIndex + 3)
+      normalIndex += 3
       player.ready = false
     }
 
-    this.state.drawPile = deck.slice(cardIndex)
+    // Remaining normal cards + all special cards, shuffled, for faceUp/hand/drawPile
+    const remaining = shuffle([...normalCards.slice(normalIndex), ...specialCards])
+    let remIndex = 0
+    for (const player of this.state.players) {
+      player.faceUp = remaining.slice(remIndex, remIndex + 3)
+      remIndex += 3
+      player.hand = remaining.slice(remIndex, remIndex + 3)
+      remIndex += 3
+    }
+
+    this.state.drawPile = remaining.slice(remIndex)
     this.state.discardPile = []
     this.state.phase = 'swapping'
     this.state.lastAction = 'Tauscht eure Karten! (Hand ↔ Offene)'
@@ -449,6 +461,8 @@ export class GameEngine {
       shithead: this.state.shithead,
       burnAnimation: this.state.burnAnimation,
       myIndex,
+      gameStats: {},
+      sessionStats: { gamesPlayed: 0, playerStats: {} },
     }
   }
 }
