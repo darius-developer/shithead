@@ -11,6 +11,19 @@ const handle = app.getRequestHandler()
 const games = new Map()
 const playerToGame = new Map()
 
+// Grenzen gegen Spiele-Flut und übergroße Eingaben (Sicherheits-Sweep 15.12.2026)
+const MAX_GAMES = 200
+const MAX_NAME_LENGTH = 24
+const MAX_GAME_AGE_MS = 12 * 60 * 60 * 1000
+
+function cleanName(value) {
+  return typeof value === 'string' ? value.trim().slice(0, MAX_NAME_LENGTH) : ''
+}
+
+function cleanCode(value) {
+  return typeof value === 'string' ? value.toUpperCase().trim().slice(0, 10) : ''
+}
+
 function generateId() {
   return Math.random().toString(36).substring(2, 10)
 }
@@ -231,6 +244,7 @@ app.prepare().then(() => {
 
   const io = new Server(server, {
     cors: { origin: '*' },
+    maxHttpBufferSize: 1e5,
     pingTimeout: 30000,
     pingInterval: 10000,
   })
@@ -239,11 +253,49 @@ app.prepare().then(() => {
     let playerId = null
     let currentGameCode = null
 
-    socket.on('create-game', ({ playerName }, callback) => {
+    // Jeder Handler bekommt ein Objekt als Payload und immer eine Rückruf-Funktion;
+    // Fehler im Handler werden abgefangen statt den Prozess zu gefährden.
+    const on = (event, handler) => socket.on(event, (payload, callback) => {
+      if (typeof payload === 'function' && callback === undefined) { callback = payload; payload = undefined }
+      const cb = typeof callback === 'function' ? callback : () => {}
+      const data = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}
+      try {
+        handler(data, cb)
+      } catch (err) {
+        console.error(`[socket] ${event}:`, err && err.message)
+        try { cb({ success: false, error: 'Ungültige Anfrage' }) } catch {}
+      }
+    })
+
+    // Eine Verbindung hält höchstens ein Spiel: vor Erstellen/Beitreten das alte verlassen
+    // und es löschen, wenn niemand mehr verbunden ist.
+    function leaveCurrentGame() {
+      if (!currentGameCode) return
+      const old = games.get(currentGameCode)
+      socket.leave(currentGameCode)
+      if (old) {
+        const p = old.players.find(p => p.id === playerId)
+        if (p) { p.connected = false; p.socketId = null }
+        if (old.players.every(p => !p.connected)) {
+          games.delete(currentGameCode)
+          old.players.forEach(p => playerToGame.delete(p.id))
+        } else {
+          broadcastGameState(io, old)
+        }
+      }
+      currentGameCode = null
+    }
+
+    on('create-game', ({ playerName: rawName }, callback) => {
+      const playerName = cleanName(rawName)
+      if (!playerName) return callback({ success: false, error: 'Name fehlt' })
+      leaveCurrentGame()
+      if (games.size >= MAX_GAMES) return callback({ success: false, error: 'Gerade sind zu viele Spiele offen, bitte später erneut versuchen' })
       playerId = generateId()
-      const code = generateCode()
+      let code = generateCode()
+      while (games.has(code)) code = generateCode()
       const game = {
-        code, hostId: playerId, phase: 'lobby',
+        code, hostId: playerId, phase: 'lobby', createdAt: Date.now(),
         players: [{
           id: playerId, name: playerName, socketId: socket.id,
           hand: [], faceUp: [], faceDown: [],
@@ -261,13 +313,16 @@ app.prepare().then(() => {
       broadcastGameState(io, game)
     })
 
-    socket.on('join-game', ({ code, playerName }, callback) => {
-      const nc = code.toUpperCase().trim()
+    on('join-game', ({ code, playerName: rawName }, callback) => {
+      const nc = cleanCode(code)
+      const playerName = cleanName(rawName)
+      if (!nc || !playerName) return callback({ success: false, error: 'Code und Name nötig' })
       const game = games.get(nc)
       if (!game) return callback({ success: false, error: 'Spiel nicht gefunden' })
       if (game.phase !== 'lobby') return callback({ success: false, error: 'Spiel läuft bereits' })
       if (game.players.length >= game.maxPlayers) return callback({ success: false, error: 'Spiel ist voll' })
 
+      if (currentGameCode !== nc) leaveCurrentGame()
       playerId = generateId()
       game.players.push({
         id: playerId, name: playerName, socketId: socket.id,
@@ -282,12 +337,13 @@ app.prepare().then(() => {
       broadcastGameState(io, game)
     })
 
-    socket.on('rejoin-game', ({ code, savedPlayerId }, callback) => {
-      const nc = code.toUpperCase().trim()
+    on('rejoin-game', ({ code, savedPlayerId }, callback) => {
+      const nc = cleanCode(code)
       const game = games.get(nc)
       if (!game) return callback({ success: false, error: 'Spiel nicht gefunden' })
-      const p = game.players.find(p => p.id === savedPlayerId)
+      const p = typeof savedPlayerId === 'string' ? game.players.find(p => p.id === savedPlayerId) : null
       if (!p) return callback({ success: false, error: 'Spieler nicht gefunden' })
+      if (currentGameCode !== nc) leaveCurrentGame()
       p.connected = true
       p.socketId = socket.id
       playerId = savedPlayerId
@@ -299,7 +355,7 @@ app.prepare().then(() => {
       broadcastGameState(io, game)
     })
 
-    socket.on('start-game', (_, callback) => {
+    on('start-game', (_, callback) => {
       if (!currentGameCode || !playerId) return callback?.({ success: false })
       const game = games.get(currentGameCode)
       if (!game || game.hostId !== playerId) return callback?.({ success: false, error: 'Nur der Host kann starten' })
@@ -339,12 +395,13 @@ app.prepare().then(() => {
       broadcastGameState(io, game)
     })
 
-    socket.on('swap-cards', ({ handIndex, faceUpIndex }, callback) => {
+    on('swap-cards', ({ handIndex, faceUpIndex }, callback) => {
       if (!currentGameCode || !playerId) return
       const game = games.get(currentGameCode)
       if (!game || game.phase !== 'swapping') return
       const player = game.players.find(p => p.id === playerId)
       if (!player || player.ready) return
+      if (!Number.isInteger(handIndex) || !Number.isInteger(faceUpIndex)) return
       if (handIndex < 0 || handIndex >= player.hand.length) return
       if (faceUpIndex < 0 || faceUpIndex >= player.faceUp.length) return
 
@@ -355,7 +412,7 @@ app.prepare().then(() => {
       broadcastGameState(io, game)
     })
 
-    socket.on('player-ready', (_, callback) => {
+    on('player-ready', (_, callback) => {
       if (!currentGameCode || !playerId) return
       const game = games.get(currentGameCode)
       if (!game || game.phase !== 'swapping') return
@@ -380,7 +437,7 @@ app.prepare().then(() => {
       broadcastGameState(io, game)
     })
 
-    socket.on('play-cards', ({ cardIds, source }, callback) => {
+    on('play-cards', ({ cardIds, source }, callback) => {
       if (!currentGameCode || !playerId) return
       const game = games.get(currentGameCode)
       if (!game || game.phase !== 'playing') return callback?.({ success: false, error: 'Spiel nicht aktiv' })
@@ -390,6 +447,7 @@ app.prepare().then(() => {
 
       const player = game.players[playerIndex]
       if (player.finished) return callback?.({ success: false, error: 'Schon fertig' })
+      if (!Array.isArray(cardIds) || cardIds.length === 0 || cardIds.length > 52 || !cardIds.every(id => typeof id === 'string')) return callback?.({ success: false, error: 'Ungültig' })
 
       // Source priority
       if (source === 'faceUp' && player.hand.length > 0) return callback?.({ success: false, error: 'Erst Handkarten spielen' })
@@ -527,7 +585,7 @@ app.prepare().then(() => {
       if (burned) setTimeout(() => { game.burnAnimation = false; broadcastGameState(io, game) }, 700)
     })
 
-    socket.on('pick-up-pile', (_, callback) => {
+    on('pick-up-pile', (_, callback) => {
       if (!currentGameCode || !playerId) return
       const game = games.get(currentGameCode)
       if (!game || game.phase !== 'playing') return
@@ -554,7 +612,7 @@ app.prepare().then(() => {
       broadcastGameState(io, game)
     })
 
-    socket.on('new-game', (_, callback) => {
+    on('new-game', (_, callback) => {
       if (!currentGameCode || !playerId) return
       const game = games.get(currentGameCode)
       if (!game) return
@@ -575,7 +633,7 @@ app.prepare().then(() => {
       broadcastGameState(io, game)
     })
 
-    socket.on('kick-player', ({ targetId }, callback) => {
+    on('kick-player', ({ targetId }, callback) => {
       if (!currentGameCode || !playerId) return
       const game = games.get(currentGameCode)
       if (!game || game.hostId !== playerId || game.phase !== 'lobby') return
@@ -607,7 +665,7 @@ app.prepare().then(() => {
 
   setInterval(() => {
     for (const [code, game] of games) {
-      if (game.players.every(p => !p.connected)) {
+      if (game.players.every(p => !p.connected) || Date.now() - (game.createdAt || 0) > MAX_GAME_AGE_MS) {
         games.delete(code)
         game.players.forEach(p => playerToGame.delete(p.id))
       }
